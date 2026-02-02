@@ -199,6 +199,9 @@ The color generation can be influenced by changing
 
 (defvar rainbow-identifiers--face nil)
 
+(defvar rainbow-identifiers--refreshing nil
+  "Guard to prevent recursive keyword refresh.")
+
 (defun rainbow-identifiers--matcher (end)
   "The matcher function to be used by font lock mode."
   (catch 'rainbow-identifiers--matcher
@@ -233,6 +236,21 @@ mode if ARG is omitted or nil, and toggle it if ARG is `toggle'."
     (if (fboundp 'font-lock-flush)
         (font-lock-flush)
       (with-no-warnings (font-lock-fontify-buffer)))))
+
+(defun rainbow-identifiers--ensure-keywords (&rest _)
+  "Re-add keywords after `font-lock-set-defaults' if they were lost.
+Some major modes (e.g., `sql-mode' via `sql-highlight-product') reinitialize
+font-lock after mode hooks have run, which discards buffer-local keywords
+added by `rainbow-identifiers-mode'.  This function ensures the keywords
+are re-added after any such reset."
+  (when (and (not rainbow-identifiers--refreshing)
+             rainbow-identifiers-mode)
+    (let ((keywords '((rainbow-identifiers--matcher 0 rainbow-identifiers--face prepend))))
+      (unless (member (car keywords) font-lock-keywords)
+        (let ((rainbow-identifiers--refreshing t))
+          (font-lock-add-keywords nil keywords 'append))))))
+
+(advice-add 'font-lock-set-defaults :after #'rainbow-identifiers--ensure-keywords)
 
 (provide 'rainbow-identifiers)
 ;;; rainbow-identifiers.el ends here
